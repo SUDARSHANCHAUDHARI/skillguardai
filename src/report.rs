@@ -14,16 +14,31 @@ pub fn to_json(reports: &[SkillReport]) -> String {
     serde_json::to_string_pretty(reports).expect("serialize reports")
 }
 
+/// Neutralise terminal control and bidi-override chars in text taken from the scanned
+/// skill (file names, frontmatter name), so a hostile skill cannot rewrite or hide the
+/// report with ANSI escapes or reordered text.
+pub fn term_safe(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() || matches!(c as u32, 0x202A..=0x202E | 0x2066..=0x2069) {
+                c.escape_unicode().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
 pub fn print_terminal(reports: &[SkillReport]) {
     for r in reports {
-        println!("{}  [{:?} {}]{}", r.skill, r.score.band, r.score.value,
+        println!("{}  [{:?} {}]{}", term_safe(&r.skill), r.score.band, r.score.value,
             if r.has_executable_scripts { "  (ships scripts)" } else { "" });
         for f in &r.findings {
             let line = f.line.map(|l| l.to_string()).unwrap_or_else(|| "-".into());
             // Pad the stringified label — `{:<8?}` does not pad derived Debug output,
             // so long labels (Critical/Medium) misalign the columns.
             let sev = format!("{:?}", f.severity);
-            println!("  {sev:<8} {:<18} {}:{}  {}", f.category, f.file, line, f.description);
+            println!("  {sev:<8} {:<18} {}:{}  {}", f.category, term_safe(&f.file), line, term_safe(&f.description));
         }
     }
 }
@@ -42,5 +57,13 @@ mod tests {
         let out = to_json(&[r]);
         assert!(out.contains("\"skill\": \"demo\""));
         assert!(out.contains("\"HIGH\""));
+    }
+    #[test]
+    fn term_safe_escapes_ansi_and_bidi() {
+        let out = term_safe("evil\x1b[2Jname\u{202E}txt.sh");
+        assert!(!out.contains('\x1b'));
+        assert!(!out.contains('\u{202E}'));
+        assert_eq!(out, "evil\\u{1b}[2Jname\\u{202e}txt.sh");
+        assert_eq!(term_safe("SKILL.md"), "SKILL.md");
     }
 }

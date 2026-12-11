@@ -55,9 +55,9 @@ fn scan_one(root: &Path, rules: &RulePack, baseline: &Baseline) -> anyhow::Resul
         if baseline.suppresses(&name, f) {
             suppressed.push(format!(
                 "  {} [{}] {}:{} {}",
-                name,
+                report::term_safe(&name),
                 f.rule_id,
-                f.file,
+                report::term_safe(&f.file),
                 f.line.map(|l| l.to_string()).unwrap_or_else(|| "-".into()),
                 f.description
             ));
